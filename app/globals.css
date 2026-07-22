@@ -35,18 +35,24 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-main,
-section,
-article,
-header,
-div,
-p,
-h1,
-h2,
-h3,
-label,
-strong,
-span {
+.contenido-aplicacion {
+  min-height: 100vh;
+  margin-left: 260px;
+  background: #f3f4f6;
+}
+
+.contenido-aplicacion main,
+.contenido-aplicacion section,
+.contenido-aplicacion article,
+.contenido-aplicacion header,
+.contenido-aplicacion div,
+.contenido-aplicacion p,
+.contenido-aplicacion h1,
+.contenido-aplicacion h2,
+.contenido-aplicacion h3,
+.contenido-aplicacion label,
+.contenido-aplicacion strong,
+.contenido-aplicacion span {
   color: #171717;
 }
 
@@ -74,4 +80,11 @@ button {
 
 img {
   max-width: 100%;
+}
+
+@media (max-width: 800px) {
+  .contenido-aplicacion {
+    margin-left: 0;
+    min-height: calc(100vh - 64px);
+  }
 }
