@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { categoriasInventario } from "../../../lib/categoriasInventario";
 import { supabase } from "../../../lib/supabase";
 
 type Cantidades = Record<string, number>;
@@ -30,8 +31,6 @@ type ProductoComparado = {
   vendidos: number;
   surtidos: number;
 };
-
-const categoriasComparables = ["Botas Cajas", "Botas Chinas"];
 
 function sumarTallas(tallas: Cantidades | null) {
   return Object.values(tallas ?? {}).reduce(
@@ -183,12 +182,12 @@ export default function CompararInventariosPage() {
           .from("inventarios_semanales")
           .select(camposProducto)
           .eq("cierre_id", cierrePrevio.id)
-          .in("categoria", categoriasComparables),
+          .in("categoria", categoriasInventario),
         supabase
           .from("inventarios_semanales")
           .select(camposProducto)
           .eq("cierre_id", cierreSeleccionado.id)
-          .in("categoria", categoriasComparables),
+          .in("categoria", categoriasInventario),
       ]);
 
       if (resultadoAnterior.error || resultadoActual.error) {
@@ -286,8 +285,8 @@ export default function CompararInventariosPage() {
               <section style={tarjetaMensaje}>
                 <strong>No hay productos para comparar</strong>
                 <p style={textoMensaje}>
-                  Ninguno de los dos cierres contiene Botas Cajas o Botas
-                  Chinas.
+                  Ninguno de los dos cierres contiene Botas Cajas, Botas Chinas
+                  o Sneakers.
                 </p>
               </section>
             ) : (

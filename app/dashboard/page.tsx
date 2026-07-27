@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { categoriasInventario } from "../../lib/categoriasInventario";
 import { supabase } from "../../lib/supabase";
 
 type Cantidades = Record<string, number>;
@@ -32,7 +33,6 @@ type ResumenVenta = {
   cantidad: number;
 };
 
-const categoriasContables = ["Botas Cajas", "Botas Chinas"];
 const coloresGrafica = [
   "#3B82F6",
   "#10B981",
@@ -169,12 +169,12 @@ async function obtenerVentasDesdeUltimoCierre() {
       .from("inventarios_semanales")
       .select(campos)
       .eq("cierre_id", cierreActual.id)
-      .in("categoria", categoriasContables),
+      .in("categoria", categoriasInventario),
     supabase
       .from("inventarios_semanales")
       .select(campos)
       .eq("cierre_id", cierreAnterior.id)
-      .in("categoria", categoriasContables),
+      .in("categoria", categoriasInventario),
   ]);
 
   if (resultadoActual.error) throw resultadoActual.error;
@@ -211,9 +211,7 @@ export default function DashboardPage() {
         alert("No se pudieron cargar los productos.");
       } else {
         const productosContables = (resultadoProductos.data ?? []).filter(
-          (producto) =>
-            producto.categoria === "Botas Cajas" ||
-            producto.categoria === "Botas Chinas"
+          (producto) => categoriasInventario.includes(producto.categoria)
         );
 
         setProductos(productosContables);
@@ -256,13 +254,6 @@ export default function DashboardPage() {
   }).length;
 
   const productosPorReponer = productos.filter((producto) => {
-    if (
-      producto.categoria !== "Botas Cajas" &&
-      producto.categoria !== "Botas Chinas"
-    ) {
-      return false;
-    }
-
     return calcularTotalProducto(producto) <= 5;
   }).length;
 
@@ -287,12 +278,14 @@ export default function DashboardPage() {
     if (cerrandoInventario) return;
 
     if (productos.length === 0) {
-      alert("No hay productos de Botas Cajas o Botas Chinas para guardar.");
+      alert(
+        "No hay productos de Botas Cajas, Botas Chinas o Sneakers para guardar."
+      );
       return;
     }
 
     const confirmado = window.confirm(
-      "¿Deseas guardar este cierre de inventario? Se guardarán únicamente Botas Cajas y Botas Chinas."
+      "¿Deseas guardar este cierre de inventario? Se guardarán únicamente Botas Cajas, Botas Chinas y Sneakers."
     );
 
     if (!confirmado) return;
@@ -391,7 +384,7 @@ export default function DashboardPage() {
               {cargando ? "..." : totalPares}
             </strong>
             <span style={detalleMetrica}>
-              solo cajas y botas chinas
+              cajas, botas chinas y sneakers
             </span>
           </article>
 
@@ -422,7 +415,7 @@ export default function DashboardPage() {
               {cargando ? "..." : productosPorReponer}
             </strong>
             <span style={detalleMetrica}>
-              cajas o chinas con 5 pares o menos
+              cajas, chinas o sneakers con 5 pares o menos
             </span>
           </article>
         </section>
@@ -503,8 +496,9 @@ export default function DashboardPage() {
             <div style={avisoInventario}>
               <strong>📅 Guarda el estado actual del inventario</strong>
               <p style={textoAviso}>
-                Cada cierre guardará únicamente Botas Cajas y Botas Chinas para
-                calcular qué productos se movieron entre inventarios.
+                Cada cierre guardará únicamente Botas Cajas, Botas Chinas y
+                Sneakers para calcular qué productos se movieron entre
+                inventarios.
               </p>
             </div>
 

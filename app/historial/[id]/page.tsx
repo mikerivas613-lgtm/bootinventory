@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+import { categoriasInventario } from "../../../lib/categoriasInventario";
 import { supabase } from "../../../lib/supabase";
 
 type Cantidades = Record<string, number>;
@@ -63,7 +64,7 @@ export default function DetalleHistorialPage() {
             "id, cierre_id, producto_id, nombre, categoria, imagen, tallas"
           )
           .eq("cierre_id", cierreId)
-          .in("categoria", ["Botas Cajas", "Botas Chinas"])
+          .in("categoria", categoriasInventario)
           .order("categoria", { ascending: true })
           .order("nombre", { ascending: true });
 
@@ -166,7 +167,8 @@ export default function DetalleHistorialPage() {
               <section style={tarjetaMensaje}>
                 <strong>No hay productos en este cierre</strong>
                 <p style={textoMensaje}>
-                  Este cierre no tiene productos de Botas Cajas o Botas Chinas.
+                  Este cierre no tiene productos de Botas Cajas, Botas Chinas o
+                  Sneakers.
                 </p>
               </section>
             ) : (

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { categoriasInventario } from "../../lib/categoriasInventario";
 import { supabase } from "../../lib/supabase";
 
 type Cierre = {
@@ -48,7 +49,8 @@ export default function HistorialPage() {
               count: "exact",
               head: true,
             })
-            .eq("cierre_id", cierre.id);
+            .eq("cierre_id", cierre.id)
+            .in("categoria", categoriasInventario);
 
           if (errorCantidad) {
             console.error(errorCantidad);

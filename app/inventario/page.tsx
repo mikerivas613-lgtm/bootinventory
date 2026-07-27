@@ -3,7 +3,11 @@
 import { ChangeEvent, useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
 
-type Categoria = "Botas Cajas" | "Botas Chinas" | "Botas Afuera";
+type Categoria =
+  | "Botas Cajas"
+  | "Botas Chinas"
+  | "Sneakers"
+  | "Botas Afuera";
 type Cantidades = Record<number, number>;
 
 type Producto = {
@@ -17,8 +21,16 @@ type Producto = {
 const categorias: Categoria[] = [
   "Botas Cajas",
   "Botas Chinas",
+  "Sneakers",
   "Botas Afuera",
 ];
+
+const iconosCategoria: Record<Categoria, string> = {
+  "Botas Cajas": "📦",
+  "Botas Chinas": "🥾",
+  Sneakers: "👟",
+  "Botas Afuera": "🚚",
+};
 
 const tallas = [
   5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9,
@@ -55,6 +67,14 @@ export default function Home() {
   const [productoSeleccionado, setProductoSeleccionado] =
     useState<Producto | null>(null);
   const [editandoProducto, setEditandoProducto] = useState(false);
+  const [categoriasAbiertas, setCategoriasAbiertas] = useState<
+    Record<Categoria, boolean>
+  >({
+    "Botas Cajas": true,
+    "Botas Chinas": true,
+    Sneakers: true,
+    "Botas Afuera": true,
+  });
 
   const [nombre, setNombre] = useState("");
   const [categoria, setCategoria] =
@@ -89,6 +109,13 @@ export default function Home() {
     setCantidades((actuales) => ({
       ...actuales,
       [talla]: Math.max(0, (actuales[talla] ?? 0) + cambio),
+    }));
+  }
+
+  function alternarCategoria(categoriaActual: Categoria) {
+    setCategoriasAbiertas((actuales) => ({
+      ...actuales,
+      [categoriaActual]: !actuales[categoriaActual],
     }));
   }
 
@@ -594,17 +621,44 @@ export default function Home() {
 
   return (
     <main style={estiloPagina}>
-      <div style={{ maxWidth: "900px", margin: "0 auto" }}>
+      <style>{`
+        .contenido-acordeon { display: grid; transition: grid-template-rows 320ms ease, opacity 240ms ease; }
+        .contenido-acordeon[data-abierto="true"] { grid-template-rows: 1fr; opacity: 1; }
+        .contenido-acordeon[data-abierto="false"] { grid-template-rows: 0fr; opacity: 0; }
+        .interior-acordeon { min-height: 0; overflow: hidden; }
+        .encabezado-categoria:hover { background: #f8f8f8 !important; }
+        .tarjeta-producto { transition: transform 180ms ease, box-shadow 180ms ease; }
+        .tarjeta-producto:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(0,0,0,.11) !important; }
+        @media (max-width: 600px) {
+          .cabecera-inventario { align-items: stretch !important; flex-direction: column; }
+          .titulo-inventario { font-size: 38px !important; }
+          .encabezado-categoria { padding: 17px 16px !important; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .contenido-acordeon, .tarjeta-producto { transition: none; }
+        }
+      `}</style>
+      <div style={{ maxWidth: "1000px", margin: "0 auto" }}>
         <header
+          className="cabecera-inventario"
           style={{
             display: "flex",
             justifyContent: "space-between",
-            alignItems: "center",
-            gap: "15px",
-            marginBottom: "30px",
+            alignItems: "flex-end",
+            gap: "24px",
+            paddingBottom: "28px",
+            marginBottom: "28px",
+            borderBottom: "2px solid #dedede",
           }}
         >
-          <h1 style={{ margin: 0 }}>Inventario de Botas</h1>
+          <div>
+            <p style={{ margin: "0 0 8px", color: "#737373", fontSize: "13px", fontWeight: 800, letterSpacing: "0.14em", textTransform: "uppercase" }}>
+              Catálogo general
+            </p>
+            <h1 className="titulo-inventario" style={{ margin: 0, color: "#111", fontSize: "52px", fontWeight: 900, letterSpacing: "-0.045em", lineHeight: 1 }}>
+              Inventario de Botas
+            </h1>
+          </div>
 
           <button
             onClick={() => {
@@ -616,9 +670,11 @@ export default function Home() {
               borderRadius: "10px",
               padding: "12px 18px",
               fontSize: "16px",
+              fontWeight: 700,
               cursor: "pointer",
               background: "#111",
               color: "white",
+              whiteSpace: "nowrap",
             }}
           >
             + Agregar producto
@@ -646,6 +702,10 @@ export default function Home() {
 
         {categorias.map((categoriaActual) => {
           const textoBusqueda = busqueda.trim().toLowerCase();
+          const categoriaAbierta = categoriasAbiertas[categoriaActual];
+          const totalProductosCategoria = productos.filter(
+            (producto) => producto.categoria === categoriaActual
+          ).length;
 
           const productosCategoria = productos.filter(
             (producto) =>
@@ -656,15 +716,74 @@ export default function Home() {
           return (
             <section
               key={categoriaActual}
-              style={{ marginBottom: "40px" }}
+              style={{
+                marginBottom: "18px",
+                overflow: "hidden",
+                background: "white",
+                border: "1px solid #e0e0e0",
+                borderRadius: "18px",
+                boxShadow: "0 3px 14px rgba(0,0,0,0.055)",
+              }}
             >
-              <h2>{categoriaActual}</h2>
+              <button
+                type="button"
+                className="encabezado-categoria"
+                onClick={() => alternarCategoria(categoriaActual)}
+                aria-expanded={categoriaAbierta}
+                aria-controls={`categoria-${categoriaActual.toLowerCase().replaceAll(" ", "-")}`}
+                style={{
+                  width: "100%",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "20px",
+                  padding: "20px 22px",
+                  border: "none",
+                  borderBottom: categoriaAbierta ? "1px solid #e8e8e8" : "1px solid transparent",
+                  background: "white",
+                  color: "#111",
+                  cursor: "pointer",
+                  textAlign: "left",
+                  transition: "background 180ms ease, border-color 180ms ease",
+                }}
+              >
+                <span style={{ display: "flex", alignItems: "center", gap: "11px", minWidth: 0 }}>
+                  <span aria-hidden="true" style={{ width: "14px", flex: "0 0 14px", color: "#555", fontSize: "15px" }}>
+                    {categoriaAbierta ? "▼" : "▶"}
+                  </span>
+                  <span aria-hidden="true" style={{ fontSize: "25px" }}>
+                    {iconosCategoria[categoriaActual]}
+                  </span>
+                  <span style={{ overflow: "hidden", fontSize: "19px", fontWeight: 900, letterSpacing: "0.035em", textOverflow: "ellipsis", textTransform: "uppercase", whiteSpace: "nowrap" }}>
+                    {categoriaActual}
+                  </span>
+                </span>
+                <span style={{ flexShrink: 0, color: "#686868", fontSize: "14px", fontWeight: 700 }}>
+                  {totalProductosCategoria} {totalProductosCategoria === 1 ? "producto" : "productos"}
+                </span>
+              </button>
+
+              <div
+                id={`categoria-${categoriaActual.toLowerCase().replaceAll(" ", "-")}`}
+                className="contenido-acordeon"
+                data-abierto={categoriaAbierta}
+                aria-hidden={!categoriaAbierta}
+              >
+                <div className="interior-acordeon">
+                  <div style={{ padding: "22px" }}>
 
               {productosCategoria.length === 0 ? (
-                <p style={{ color: "#777" }}>
-                  {busqueda.trim()
-                    ? "No hay productos que coincidan con la búsqueda."
-                    : "Todavía no hay productos en esta categoría."}
+                <p
+                  style={{
+                    margin: 0,
+                    padding: "24px 16px",
+                    border: "1px dashed #d4d4d4",
+                    borderRadius: "12px",
+                    color: "#777",
+                    textAlign: "center",
+                  }}
+                >
+                  No hay productos en esta categoría.
                 </p>
               ) : (
                 <div
@@ -686,6 +805,7 @@ export default function Home() {
                     return (
                       <article
                         key={producto.id}
+                        className="tarjeta-producto"
                         onClick={() =>
                           setProductoSeleccionado(producto)
                         }
@@ -725,6 +845,9 @@ export default function Home() {
                   })}
                 </div>
               )}
+                  </div>
+                </div>
+              </div>
             </section>
           );
         })}
