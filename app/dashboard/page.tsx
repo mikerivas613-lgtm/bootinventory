@@ -13,7 +13,6 @@ type Producto = {
   categoria: string;
   imagen: string;
   tallas?: Cantidades | null;
-  created_at?: string;
 };
 
 type ProductoGuardado = {
@@ -186,11 +185,31 @@ async function obtenerVentasDesdeUltimoCierre() {
   );
 }
 
+async function obtenerMercanciaRecibidaUltimos7Dias() {
+  const fechaLimite = new Date();
+  fechaLimite.setDate(fechaLimite.getDate() - 7);
+
+  const { data, error } = await supabase
+    .from("movimientos_inventario")
+    .select("cantidad")
+    .eq("tipo", "entrada")
+    .gte("created_at", fechaLimite.toISOString());
+
+  if (error) throw error;
+
+  return (data ?? []).reduce(
+    (total, movimiento) => total + Number(movimiento.cantidad || 0),
+    0
+  );
+}
+
 export default function DashboardPage() {
   const [productos, setProductos] = useState<Producto[]>([]);
   const [cargando, setCargando] = useState(true);
   const [resumenVentas, setResumenVentas] = useState<ResumenVenta[]>([]);
   const [cargandoVendidos, setCargandoVendidos] = useState(true);
+  const [mercanciaRecibida, setMercanciaRecibida] = useState(0);
+  const [cargandoMercancia, setCargandoMercancia] = useState(true);
   const [cerrandoInventario, setCerrandoInventario] = useState(false);
 
   useEffect(() => {
@@ -231,6 +250,56 @@ export default function DashboardPage() {
     cargarDatos();
   }, []);
 
+  useEffect(() => {
+    let efectoActivo = true;
+
+    async function actualizarMercanciaRecibida() {
+      try {
+        const total = await obtenerMercanciaRecibidaUltimos7Dias();
+
+        if (efectoActivo) setMercanciaRecibida(total);
+      } catch (error) {
+        console.error("No se pudo cargar la mercancía recibida.", error);
+
+        if (efectoActivo) setMercanciaRecibida(0);
+      } finally {
+        if (efectoActivo) setCargandoMercancia(false);
+      }
+    }
+
+    actualizarMercanciaRecibida();
+
+    const canalMovimientos = supabase
+      .channel("dashboard-mercancia-recibida")
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "movimientos_inventario",
+          filter: "tipo=eq.entrada",
+        },
+        actualizarMercanciaRecibida
+      )
+      .subscribe();
+
+    function actualizarAlRegresar() {
+      if (document.visibilityState === "visible") {
+        actualizarMercanciaRecibida();
+      }
+    }
+
+    window.addEventListener("focus", actualizarMercanciaRecibida);
+    document.addEventListener("visibilitychange", actualizarAlRegresar);
+
+    return () => {
+      efectoActivo = false;
+      window.removeEventListener("focus", actualizarMercanciaRecibida);
+      document.removeEventListener("visibilitychange", actualizarAlRegresar);
+      supabase.removeChannel(canalMovimientos);
+    };
+  }, []);
+
   const totalPares = productos.reduce(
     (total, producto) => total + calcularTotalProducto(producto),
     0
@@ -242,16 +311,6 @@ export default function DashboardPage() {
   );
   const resumenGrafica = prepararResumenGrafica(resumenVentas);
   const fondoGrafica = crearGradienteGrafica(resumenGrafica, totalVendidos);
-
-  const productosNuevos = productos.filter((producto) => {
-    if (!producto.created_at) return false;
-
-    const fechaProducto = new Date(producto.created_at);
-    const fechaLimite = new Date();
-    fechaLimite.setDate(fechaLimite.getDate() - 7);
-
-    return fechaProducto >= fechaLimite;
-  }).length;
 
   const productosPorReponer = productos.filter((producto) => {
     return calcularTotalProducto(producto) <= 5;
@@ -401,11 +460,13 @@ export default function DashboardPage() {
 
           <article style={tarjetaMetrica}>
             <span style={iconoMetrica}>🆕</span>
-            <p style={nombreMetrica}>Productos nuevos</p>
+            <p style={nombreMetrica}>Mercancía recibida</p>
             <strong style={valorMetrica}>
-              {cargando ? "..." : productosNuevos}
+              {cargandoMercancia ? "..." : mercanciaRecibida}
             </strong>
-            <span style={detalleMetrica}>agregados en 7 días</span>
+            <span style={detalleMetrica}>
+              pares agregados en los últimos 7 días
+            </span>
           </article>
 
           <article style={tarjetaAlerta}>

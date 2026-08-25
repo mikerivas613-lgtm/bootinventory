@@ -1,6 +1,6 @@
 "use client";
 
-import { ChangeEvent, useEffect, useState } from "react";
+import { ChangeEvent, useEffect, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
 
 type Categoria =
@@ -9,6 +9,7 @@ type Categoria =
   | "Sneakers"
   | "Botas Afuera";
 type Cantidades = Record<number, number>;
+type CantidadesEntrada = Record<string, string>;
 
 type Producto = {
   id: number;
@@ -67,6 +68,12 @@ export default function Home() {
   const [productoSeleccionado, setProductoSeleccionado] =
     useState<Producto | null>(null);
   const [editandoProducto, setEditandoProducto] = useState(false);
+  const [productoMercancia, setProductoMercancia] =
+    useState<Producto | null>(null);
+  const [cantidadesEntrada, setCantidadesEntrada] =
+    useState<CantidadesEntrada>({});
+  const [guardandoMercancia, setGuardandoMercancia] = useState(false);
+  const guardadoMercanciaEnCurso = useRef(false);
   const [categoriasAbiertas, setCategoriasAbiertas] = useState<
     Record<Categoria, boolean>
   >({
@@ -193,6 +200,132 @@ export default function Home() {
   function cancelarEdicion() {
     setEditandoProducto(false);
     limpiarFormulario();
+  }
+
+  function abrirAgregarMercancia(producto: Producto) {
+    const entradas = Object.keys(producto.cantidades).reduce<CantidadesEntrada>(
+      (resultado, talla) => {
+        resultado[talla] = "";
+        return resultado;
+      },
+      {}
+    );
+
+    setCantidadesEntrada(entradas);
+    setProductoMercancia(producto);
+  }
+
+  function cancelarAgregarMercancia() {
+    if (guardadoMercanciaEnCurso.current) return;
+    setProductoMercancia(null);
+    setCantidadesEntrada({});
+  }
+
+  async function agregarMercancia() {
+    if (!productoMercancia || guardadoMercanciaEnCurso.current) return;
+
+    const valoresCapturados = Object.entries(cantidadesEntrada).filter(
+      ([, valor]) => valor.trim() !== ""
+    );
+
+    if (
+      valoresCapturados.some(([, valor]) => {
+        const cantidad = Number(valor);
+        return !Number.isInteger(cantidad) || cantidad < 0;
+      })
+    ) {
+      alert("Las cantidades deben ser números enteros iguales o mayores que 0.");
+      return;
+    }
+
+    const entradas = valoresCapturados
+      .map(([talla, valor]) => ({ talla, cantidad: Number(valor) }))
+      .filter(({ cantidad }) => cantidad > 0);
+
+    if (entradas.length === 0) {
+      alert("Escribe por lo menos una cantidad mayor que 0.");
+      return;
+    }
+
+    guardadoMercanciaEnCurso.current = true;
+    setGuardandoMercancia(true);
+
+    try {
+      // Se vuelve a leer el inventario para sumar las entradas sobre los valores
+      // más recientes disponibles, no sobre una copia antigua de la interfaz.
+      const { data: productoActual, error: errorLectura } = await supabase
+        .from("productos")
+        .select("tallas")
+        .eq("id", productoMercancia.id)
+        .single();
+
+      if (errorLectura) throw errorLectura;
+
+      const tallasAnteriores = (productoActual.tallas ?? {}) as Cantidades;
+      const tallasActualizadas = { ...tallasAnteriores };
+
+      for (const entrada of entradas) {
+        tallasActualizadas[Number(entrada.talla)] =
+          (Number(tallasAnteriores[Number(entrada.talla)]) || 0) +
+          entrada.cantidad;
+      }
+
+      const { error: errorActualizacion } = await supabase
+        .from("productos")
+        .update({ tallas: tallasActualizadas })
+        .eq("id", productoMercancia.id);
+
+      if (errorActualizacion) throw errorActualizacion;
+
+      const fechaEntrada = new Date().toISOString();
+      const { error: errorMovimientos } = await supabase
+        .from("movimientos_inventario")
+        .insert(
+          entradas.map((entrada) => ({
+            producto_id: productoMercancia.id,
+            talla: entrada.talla,
+            cantidad: entrada.cantidad,
+            tipo: "entrada",
+            created_at: fechaEntrada,
+          }))
+        );
+
+      if (errorMovimientos) {
+        // Evita dejar el inventario aumentado si no pudo registrarse su historial.
+        const { error: errorReversion } = await supabase
+          .from("productos")
+          .update({ tallas: tallasAnteriores })
+          .eq("id", productoMercancia.id);
+
+        if (errorReversion) {
+          console.error("No se pudo revertir el inventario", errorReversion);
+        }
+        throw errorMovimientos;
+      }
+
+      const actualizado: Producto = {
+        ...productoMercancia,
+        cantidades: tallasActualizadas,
+      };
+
+      setProductos((actuales) =>
+        actuales.map((producto) =>
+          producto.id === actualizado.id ? actualizado : producto
+        )
+      );
+      setProductoSeleccionado((actual) =>
+        actual?.id === actualizado.id ? actualizado : actual
+      );
+      setProductoMercancia(null);
+      setCantidadesEntrada({});
+      alert("Mercancía agregada correctamente.");
+    } catch (error) {
+      console.error(error);
+      alert("No se pudo agregar la mercancía. Inténtalo de nuevo.");
+    } finally {
+      guardadoMercanciaEnCurso.current = false;
+      setGuardandoMercancia(false);
+    }
   }
 
   function reiniciarCantidades() {
@@ -326,6 +459,83 @@ export default function Home() {
     limpiarFormulario();
   }
 
+  if (productoMercancia) {
+    const tallasProducto = Object.keys(productoMercancia.cantidades).sort(
+      (a, b) => Number(a) - Number(b)
+    );
+
+    return (
+      <main style={estiloPagina}>
+        <div style={{ maxWidth: "600px", margin: "0 auto" }}>
+          <button
+            type="button"
+            onClick={cancelarAgregarMercancia}
+            disabled={guardandoMercancia}
+            style={botonVolver}
+          >
+            ← Cancelar
+          </button>
+
+          <div style={tarjeta}>
+            <h1 style={{ marginTop: 0 }}>Agregar mercancía</h1>
+            <p style={{ color: "#666", fontSize: "18px", fontWeight: 700 }}>
+              {productoMercancia.nombre}
+            </p>
+            <p style={{ color: "#666" }}>
+              Escribe únicamente los pares nuevos que llegaron.
+            </p>
+
+            <div style={{ display: "grid", gap: "10px" }}>
+              {tallasProducto.map((talla) => (
+                <label key={talla} style={filaTalla}>
+                  <strong>Talla {talla}</strong>
+                  <span
+                    style={{ display: "flex", alignItems: "center", gap: "8px" }}
+                  >
+                    <strong aria-hidden="true">+</strong>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min="0"
+                      step="1"
+                      value={cantidadesEntrada[talla] ?? ""}
+                      onChange={(evento) =>
+                        setCantidadesEntrada((actuales) => ({
+                          ...actuales,
+                          [talla]: evento.target.value,
+                        }))
+                      }
+                      disabled={guardandoMercancia}
+                      aria-label={`Pares nuevos de talla ${talla}`}
+                      placeholder="0"
+                      style={{
+                        ...campoEntrada,
+                        opacity: guardandoMercancia ? 0.65 : 1,
+                      }}
+                    />
+                  </span>
+                </label>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={agregarMercancia}
+              disabled={guardandoMercancia}
+              style={{
+                ...botonPrincipal,
+                cursor: guardandoMercancia ? "not-allowed" : "pointer",
+                opacity: guardandoMercancia ? 0.65 : 1,
+              }}
+            >
+              {guardandoMercancia ? "Agregando…" : "Agregar mercancía"}
+            </button>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   if (productoSeleccionado && !editandoProducto) {
     return (
       <main style={estiloPagina}>
@@ -366,6 +576,13 @@ export default function Home() {
                   </strong>
                 </div>
               ))}
+
+            <button
+              onClick={() => abrirAgregarMercancia(productoSeleccionado)}
+              style={botonAgregarMercancia}
+            >
+              + Agregar mercancía
+            </button>
 
             <button
               onClick={() => abrirEdicion(productoSeleccionado)}
@@ -839,6 +1056,16 @@ export default function Home() {
                           >
                             {totalPares} pares
                           </div>
+                          <button
+                            type="button"
+                            onClick={(evento) => {
+                              evento.stopPropagation();
+                              abrirAgregarMercancia(producto);
+                            }}
+                            style={botonMercanciaTarjeta}
+                          >
+                            + Agregar mercancía
+                          </button>
                         </div>
                       </article>
                     );
@@ -951,5 +1178,34 @@ const botonCantidad = {
   background: "#111",
   color: "white",
   fontSize: "24px",
+  cursor: "pointer",
+};
+
+const campoEntrada = {
+  width: "86px",
+  boxSizing: "border-box" as const,
+  padding: "10px",
+  borderRadius: "9px",
+  border: "1px solid #bbb",
+  background: "white",
+  fontSize: "16px",
+  textAlign: "right" as const,
+};
+
+const botonAgregarMercancia = {
+  ...botonPrincipal,
+  background: "#166534",
+};
+
+const botonMercanciaTarjeta = {
+  width: "100%",
+  marginTop: "10px",
+  border: "1px solid #166534",
+  borderRadius: "9px",
+  padding: "8px 6px",
+  background: "white",
+  color: "#166534",
+  fontSize: "13px",
+  fontWeight: "bold",
   cursor: "pointer",
 };
