@@ -61,6 +61,22 @@ function adaptarProducto(producto: {
   };
 }
 
+function sonCantidadesIguales(
+  cantidadesA: Cantidades,
+  cantidadesB: Cantidades
+) {
+  const tallasComparadas = new Set([
+    ...Object.keys(cantidadesA),
+    ...Object.keys(cantidadesB),
+  ]);
+
+  return Array.from(tallasComparadas).every(
+    (talla) =>
+      Number(cantidadesA[Number(talla)] ?? 0) ===
+      Number(cantidadesB[Number(talla)] ?? 0)
+  );
+}
+
 export default function Home() {
   const [productos, setProductos] = useState<Producto[]>([]);
   const [busqueda, setBusqueda] = useState("");
@@ -189,12 +205,47 @@ export default function Home() {
   }
 
   function abrirEdicion(producto: Producto) {
+    setProductoSeleccionado(producto);
     setNombre(producto.nombre);
     setCategoria(producto.categoria);
     setImagen(producto.imagen);
     setArchivoImagen(null);
     setCantidades({ ...producto.cantidades });
     setEditandoProducto(true);
+  }
+
+  function hayCambiosEdicion() {
+    if (!productoSeleccionado) return false;
+
+    return (
+      nombre !== productoSeleccionado.nombre ||
+      categoria !== productoSeleccionado.categoria ||
+      archivoImagen !== null ||
+      !sonCantidadesIguales(cantidades, productoSeleccionado.cantidades)
+    );
+  }
+
+  function navegarProductoEdicion(direccion: -1 | 1) {
+    if (!productoSeleccionado) return;
+
+    if (
+      hayCambiosEdicion() &&
+      !window.confirm(
+        "Hay cambios sin guardar. ¿Deseas salir sin guardar los cambios?"
+      )
+    ) {
+      return;
+    }
+
+    const productosCategoria = productos.filter(
+      (producto) => producto.categoria === productoSeleccionado.categoria
+    );
+    const indiceActual = productosCategoria.findIndex(
+      (producto) => producto.id === productoSeleccionado.id
+    );
+    const productoDestino = productosCategoria[indiceActual + direccion];
+
+    if (productoDestino) abrirEdicion(productoDestino);
   }
 
   function cancelarEdicion() {
@@ -424,8 +475,12 @@ export default function Home() {
     );
 
     setProductoSeleccionado(actualizado);
-    setEditandoProducto(false);
-    limpiarFormulario();
+    setNombre(actualizado.nombre);
+    setCategoria(actualizado.categoria);
+    setImagen(actualizado.imagen);
+    setArchivoImagen(null);
+    setCantidades({ ...actualizado.cantidades });
+    alert("Producto guardado correctamente.");
   }
 
   async function eliminarProducto() {
@@ -604,6 +659,50 @@ export default function Home() {
   }
 
   if (editandoProducto && productoSeleccionado) {
+    const productosMismaCategoria = productos.filter(
+      (producto) => producto.categoria === productoSeleccionado.categoria
+    );
+    const indiceProductoActual = productosMismaCategoria.findIndex(
+      (producto) => producto.id === productoSeleccionado.id
+    );
+    const anteriorDesactivado = indiceProductoActual <= 0;
+    const siguienteDesactivado =
+      indiceProductoActual < 0 ||
+      indiceProductoActual >= productosMismaCategoria.length - 1;
+
+    const navegacionEdicion = (
+      <nav
+        aria-label="Navegación entre productos de la misma categoría"
+        style={navegacionProductos}
+      >
+        <button
+          type="button"
+          onClick={() => navegarProductoEdicion(-1)}
+          disabled={anteriorDesactivado}
+          style={{
+            ...botonNavegacionProducto,
+            ...(anteriorDesactivado ? botonNavegacionDesactivado : {}),
+          }}
+        >
+          ← Anterior
+        </button>
+        <span style={posicionProducto}>
+          {indiceProductoActual + 1} de {productosMismaCategoria.length}
+        </span>
+        <button
+          type="button"
+          onClick={() => navegarProductoEdicion(1)}
+          disabled={siguienteDesactivado}
+          style={{
+            ...botonNavegacionProducto,
+            ...(siguienteDesactivado ? botonNavegacionDesactivado : {}),
+          }}
+        >
+          Siguiente →
+        </button>
+      </nav>
+    );
+
     return (
       <main style={estiloPagina}>
         <div style={{ maxWidth: "600px", margin: "0 auto" }}>
@@ -611,8 +710,11 @@ export default function Home() {
             ← Cancelar
           </button>
 
+          {navegacionEdicion}
+
           <div style={tarjeta}>
             <h1 style={{ marginTop: 0 }}>Editar producto</h1>
+            <p style={productoEditado}>{productoSeleccionado.nombre}</p>
 
             <label style={etiqueta}>
               Foto (elige otra solo si quieres cambiarla)
@@ -716,6 +818,8 @@ export default function Home() {
               Guardar cambios
             </button>
           </div>
+
+          {navegacionEdicion}
         </div>
       </main>
     );
@@ -1208,4 +1312,48 @@ const botonMercanciaTarjeta = {
   fontSize: "13px",
   fontWeight: "bold",
   cursor: "pointer",
+};
+
+const navegacionProductos = {
+  display: "grid",
+  gridTemplateColumns: "minmax(0, 1fr) auto minmax(0, 1fr)",
+  alignItems: "center",
+  gap: "10px",
+  margin: "0 0 18px",
+};
+
+const botonNavegacionProducto = {
+  minHeight: "44px",
+  borderWidth: "1px",
+  borderStyle: "solid",
+  borderColor: "#bbb",
+  borderRadius: "10px",
+  padding: "10px 12px",
+  background: "white",
+  color: "#111",
+  fontSize: "15px",
+  fontWeight: "bold",
+  cursor: "pointer",
+};
+
+const botonNavegacionDesactivado = {
+  borderColor: "#ddd",
+  background: "#e9e9e9",
+  color: "#999",
+  cursor: "not-allowed",
+};
+
+const posicionProducto = {
+  color: "#666",
+  fontSize: "13px",
+  fontWeight: "bold",
+  textAlign: "center" as const,
+  whiteSpace: "nowrap" as const,
+};
+
+const productoEditado = {
+  margin: "-6px 0 20px",
+  color: "#666",
+  fontSize: "17px",
+  fontWeight: "bold",
 };

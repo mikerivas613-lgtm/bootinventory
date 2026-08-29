@@ -32,6 +32,29 @@ type ResumenVenta = {
   cantidad: number;
 };
 
+type ProductoPorReponer = Producto & {
+  tallasFaltantes: string[];
+};
+
+const tallasOficiales = [
+  "5",
+  "5.5",
+  "6",
+  "6.5",
+  "7",
+  "7.5",
+  "8",
+  "8.5",
+  "9",
+  "9.5",
+  "10",
+  "10.5",
+  "11",
+  "12",
+];
+
+const categoriasReposicion = ["Botas Cajas", "Botas Chinas"];
+
 const coloresGrafica = [
   "#3B82F6",
   "#10B981",
@@ -185,6 +208,16 @@ async function obtenerVentasDesdeUltimoCierre() {
   );
 }
 
+function obtenerTallasFaltantes(producto: Producto) {
+  const cantidades = producto.tallas ?? {};
+
+  return tallasOficiales.filter(
+    (talla) =>
+      !Object.prototype.hasOwnProperty.call(cantidades, talla) ||
+      Number(cantidades[talla]) === 0
+  );
+}
+
 async function obtenerMercanciaRecibidaUltimos7Dias() {
   const fechaLimite = new Date();
   fechaLimite.setDate(fechaLimite.getDate() - 7);
@@ -211,6 +244,7 @@ export default function DashboardPage() {
   const [mercanciaRecibida, setMercanciaRecibida] = useState(0);
   const [cargandoMercancia, setCargandoMercancia] = useState(true);
   const [cerrandoInventario, setCerrandoInventario] = useState(false);
+  const [mostrarPorReponer, setMostrarPorReponer] = useState(false);
 
   useEffect(() => {
     async function cargarDatos() {
@@ -249,6 +283,17 @@ export default function DashboardPage() {
 
     cargarDatos();
   }, []);
+
+  useEffect(() => {
+    if (!mostrarPorReponer) return;
+
+    function cerrarConEscape(evento: KeyboardEvent) {
+      if (evento.key === "Escape") setMostrarPorReponer(false);
+    }
+
+    document.addEventListener("keydown", cerrarConEscape);
+    return () => document.removeEventListener("keydown", cerrarConEscape);
+  }, [mostrarPorReponer]);
 
   useEffect(() => {
     let efectoActivo = true;
@@ -312,9 +357,13 @@ export default function DashboardPage() {
   const resumenGrafica = prepararResumenGrafica(resumenVentas);
   const fondoGrafica = crearGradienteGrafica(resumenGrafica, totalVendidos);
 
-  const productosPorReponer = productos.filter((producto) => {
-    return calcularTotalProducto(producto) <= 5;
-  }).length;
+  const productosPorReponer: ProductoPorReponer[] = productos
+    .filter((producto) => categoriasReposicion.includes(producto.categoria))
+    .map((producto) => ({
+      ...producto,
+      tallasFaltantes: obtenerTallasFaltantes(producto),
+    }))
+    .filter((producto) => producto.tallasFaltantes.length > 0);
 
   function obtenerSaludo() {
     const hora = new Date().getHours();
@@ -469,17 +518,95 @@ export default function DashboardPage() {
             </span>
           </article>
 
-          <article style={tarjetaAlerta}>
+          <button
+            type="button"
+            style={tarjetaAlertaInteractiva}
+            onClick={() => setMostrarPorReponer(true)}
+            aria-label={`Ver ${productosPorReponer.length} productos por reponer`}
+          >
             <span style={iconoMetrica}>🔴</span>
             <p style={nombreMetrica}>Por reponer</p>
             <strong style={valorMetrica}>
-              {cargando ? "..." : productosPorReponer}
+              {cargando ? "..." : productosPorReponer.length}
             </strong>
             <span style={detalleMetrica}>
-              cajas, chinas o sneakers con 5 pares o menos
+              botas con una o más tallas faltantes
             </span>
-          </article>
+            <span style={indicacionAbrir}>Ver tallas faltantes →</span>
+          </button>
         </section>
+
+        {mostrarPorReponer && (
+          <div
+            style={fondoModal}
+            role="presentation"
+            onClick={() => setMostrarPorReponer(false)}
+          >
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="titulo-por-reponer"
+              style={modalReposicion}
+              onClick={(evento) => evento.stopPropagation()}
+            >
+              <header style={encabezadoModal}>
+                <div>
+                  <p style={subtitulo}>Inventario de botas</p>
+                  <h2 id="titulo-por-reponer" style={tituloModal}>
+                    Por reponer
+                  </h2>
+                  <p style={descripcionModal}>
+                    Tallas faltantes en Botas Cajas y Botas Chinas
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMostrarPorReponer(false)}
+                  style={botonCerrarModal}
+                  aria-label="Cerrar productos por reponer"
+                >
+                  ×
+                </button>
+              </header>
+
+              {productosPorReponer.length === 0 ? (
+                <p style={mensajeReposicionCompleta}>
+                  Todas las botas tienen sus tallas completas.
+                </p>
+              ) : (
+                <div style={rejillaReposicion}>
+                  {productosPorReponer.map((producto) => (
+                    <article key={producto.id} style={tarjetaReposicion}>
+                      {/* Mantiene el mismo renderizado de imágenes del Inventario. */}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={producto.imagen}
+                        alt={producto.nombre}
+                        style={imagenReposicion}
+                      />
+                      <div style={contenidoReposicion}>
+                        <strong style={nombreProductoReposicion}>
+                          {producto.nombre}
+                        </strong>
+                        <span style={categoriaProductoReposicion}>
+                          {producto.categoria}
+                        </span>
+                        <p style={etiquetaFaltantes}>Faltan:</p>
+                        <div style={listaTallasFaltantes}>
+                          {producto.tallasFaltantes.map((talla) => (
+                            <span key={talla} style={chipTallaFaltante}>
+                              {talla}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
 
         <section style={rejillaPrincipal}>
           <article style={tarjetaGrande}>
@@ -673,6 +800,23 @@ const tarjetaAlerta = {
   ...tarjetaMetrica,
   border: "1px solid #fecaca",
   background: "#fff7f7",
+};
+
+const tarjetaAlertaInteractiva = {
+  ...tarjetaAlerta,
+  width: "100%",
+  color: "#171717",
+  font: "inherit",
+  textAlign: "left" as const,
+  cursor: "pointer",
+};
+
+const indicacionAbrir = {
+  display: "block",
+  marginTop: "12px",
+  color: "#b42318",
+  fontSize: "13px",
+  fontWeight: "bold",
 };
 
 const iconoMetrica = {
@@ -872,4 +1016,131 @@ const tituloNavegacion = {
 const textoNavegacion = {
   margin: 0,
   color: "#666",
+};
+
+const fondoModal = {
+  position: "fixed" as const,
+  inset: 0,
+  zIndex: 1000,
+  display: "flex",
+  justifyContent: "center",
+  alignItems: "flex-start",
+  padding: "24px",
+  background: "rgba(17, 17, 17, 0.58)",
+  overflowY: "auto" as const,
+};
+
+const modalReposicion = {
+  width: "100%",
+  maxWidth: "900px",
+  margin: "32px auto",
+  padding: "22px",
+  borderRadius: "20px",
+  background: "#f3f4f6",
+  boxShadow: "0 24px 70px rgba(0, 0, 0, 0.28)",
+};
+
+const encabezadoModal = {
+  display: "flex",
+  justifyContent: "space-between",
+  alignItems: "flex-start",
+  gap: "18px",
+  marginBottom: "22px",
+};
+
+const tituloModal = {
+  margin: "5px 0 0",
+  fontSize: "28px",
+};
+
+const descripcionModal = {
+  margin: "8px 0 0",
+  color: "#666",
+};
+
+const botonCerrarModal = {
+  width: "42px",
+  height: "42px",
+  flex: "0 0 42px",
+  border: "1px solid #ddd",
+  borderRadius: "50%",
+  background: "#fff",
+  color: "#333",
+  fontSize: "26px",
+  lineHeight: 1,
+  cursor: "pointer",
+};
+
+const rejillaReposicion = {
+  display: "grid",
+  gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))",
+  gap: "16px",
+};
+
+const tarjetaReposicion = {
+  overflow: "hidden",
+  border: "1px solid #e5e7eb",
+  borderRadius: "16px",
+  background: "#fff",
+};
+
+const imagenReposicion = {
+  display: "block",
+  width: "100%",
+  aspectRatio: "1 / 1",
+  objectFit: "cover" as const,
+};
+
+const contenidoReposicion = {
+  padding: "16px",
+};
+
+const nombreProductoReposicion = {
+  display: "block",
+  fontSize: "18px",
+};
+
+const categoriaProductoReposicion = {
+  display: "block",
+  marginTop: "5px",
+  color: "#666",
+  fontSize: "14px",
+};
+
+const etiquetaFaltantes = {
+  margin: "18px 0 9px",
+  color: "#555",
+  fontSize: "13px",
+  fontWeight: "bold",
+  textTransform: "uppercase" as const,
+  letterSpacing: "0.06em",
+};
+
+const listaTallasFaltantes = {
+  display: "flex",
+  flexWrap: "wrap" as const,
+  gap: "8px",
+};
+
+const chipTallaFaltante = {
+  minWidth: "36px",
+  padding: "7px 9px",
+  border: "1px solid #fecaca",
+  borderRadius: "999px",
+  background: "#fff1f2",
+  color: "#b42318",
+  fontSize: "14px",
+  fontWeight: "bold",
+  textAlign: "center" as const,
+};
+
+const mensajeReposicionCompleta = {
+  margin: 0,
+  padding: "40px 20px",
+  border: "1px dashed #cbd5e1",
+  borderRadius: "14px",
+  background: "#fff",
+  color: "#52606d",
+  textAlign: "center" as const,
+  fontSize: "17px",
 };
