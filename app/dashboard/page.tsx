@@ -18,11 +18,13 @@ type Producto = {
 type ProductoGuardado = {
   producto_id: number;
   nombre: string;
+  categoria: string;
   tallas: Cantidades | null;
 };
 
 type ProductoAgrupado = {
   nombre: string;
+  categoria: string;
   tallas: Cantidades;
 };
 
@@ -83,6 +85,7 @@ function agruparTallasPorProducto(productos: ProductoGuardado[]) {
   productos.forEach((producto) => {
     const productoAgrupado = productosAgrupados.get(producto.producto_id) ?? {
       nombre: producto.nombre,
+      categoria: producto.categoria,
       tallas: {},
     };
 
@@ -107,6 +110,8 @@ function calcularVendidos(
 
   productosAnteriores.forEach((productoAnterior, productoId) => {
     const productoActual = productosActuales.get(productoId);
+    // Un cierre antiguo puede no haber contado Botas Afuera.
+    if (!productoActual && productoAnterior.categoria === "Botas Afuera") return;
     const tallasActuales = productoActual?.tallas ?? {};
     let vendidosProducto = 0;
 
@@ -184,7 +189,7 @@ async function obtenerVentasDesdeUltimoCierre() {
   if (!cierres || cierres.length < 2) return [];
 
   const [cierreActual, cierreAnterior] = cierres;
-  const campos = "producto_id, nombre, tallas";
+  const campos = "producto_id, nombre, categoria, tallas";
 
   const [resultadoActual, resultadoAnterior] = await Promise.all([
     supabase
@@ -387,13 +392,13 @@ export default function DashboardPage() {
 
     if (productos.length === 0) {
       alert(
-        "No hay productos de Botas Cajas, Botas Chinas o Sneakers para guardar."
+        "No hay productos de inventario para guardar."
       );
       return;
     }
 
     const confirmado = window.confirm(
-      "¿Deseas guardar este cierre de inventario? Se guardarán únicamente Botas Cajas, Botas Chinas y Sneakers."
+      "¿Deseas guardar este cierre de inventario? Se guardarán Botas Cajas, Botas Chinas, Sneakers y Botas Afuera."
     );
 
     if (!confirmado) return;
@@ -492,7 +497,7 @@ export default function DashboardPage() {
               {cargando ? "..." : totalPares}
             </strong>
             <span style={detalleMetrica}>
-              cajas, botas chinas y sneakers
+              cajas, botas chinas, sneakers y botas afuera
             </span>
           </article>
 
@@ -684,8 +689,8 @@ export default function DashboardPage() {
             <div style={avisoInventario}>
               <strong>📅 Guarda el estado actual del inventario</strong>
               <p style={textoAviso}>
-                Cada cierre guardará únicamente Botas Cajas, Botas Chinas y
-                Sneakers para calcular qué productos se movieron entre
+                Cada cierre guardará Botas Cajas, Botas Chinas, Sneakers y
+                Botas Afuera para calcular qué productos se movieron entre
                 inventarios.
               </p>
             </div>

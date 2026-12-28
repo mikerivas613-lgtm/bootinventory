@@ -30,6 +30,8 @@ type ProductoComparado = {
   semanaActual: number;
   vendidos: number;
   surtidos: number;
+  sinDatosAnterior: boolean;
+  sinDatosActual: boolean;
 };
 
 function sumarTallas(tallas: Cantidades | null) {
@@ -78,6 +80,10 @@ function crearComparacion(
       const semanaAnterior = anterior?.total ?? 0;
       const semanaActual = actual?.total ?? 0;
       const datosProducto = actual ?? anterior!;
+      // La ausencia en un cierre antiguo no significa que no hubiera existencias.
+      const sinDatosAnterior = datosProducto.categoria === "Botas Afuera" && !anterior;
+      const sinDatosActual = datosProducto.categoria === "Botas Afuera" && !actual;
+      const sinComparacion = sinDatosAnterior || sinDatosActual;
 
       return {
         productoId,
@@ -86,8 +92,10 @@ function crearComparacion(
         imagen: datosProducto.imagen,
         semanaAnterior,
         semanaActual,
-        vendidos: Math.max(semanaAnterior - semanaActual, 0),
-        surtidos: Math.max(semanaActual - semanaAnterior, 0),
+        vendidos: sinComparacion ? 0 : Math.max(semanaAnterior - semanaActual, 0),
+        surtidos: sinComparacion ? 0 : Math.max(semanaActual - semanaAnterior, 0),
+        sinDatosAnterior,
+        sinDatosActual,
       };
     })
     .sort(
@@ -281,12 +289,15 @@ export default function CompararInventariosPage() {
               </article>
             </section>
 
+            {productos.some((producto) => producto.sinDatosAnterior || producto.sinDatosActual) && (
+              <p style={descripcion}>Botas Afuera sin registro en uno de los cierres: se muestran las existencias registradas, sin calcular ventas ni surtidos para esos productos.</p>
+            )}
+
             {productos.length === 0 ? (
               <section style={tarjetaMensaje}>
                 <strong>No hay productos para comparar</strong>
                 <p style={textoMensaje}>
-                  Ninguno de los dos cierres contiene Botas Cajas, Botas Chinas
-                  o Sneakers.
+                  Ninguno de los dos cierres contiene productos de inventario.
                 </p>
               </section>
             ) : (
@@ -318,23 +329,23 @@ export default function CompararInventariosPage() {
                       <div style={datoProducto}>
                         <span style={etiquetaDato}>Semana anterior</span>
                         <strong style={valorDato}>
-                          {producto.semanaAnterior}
+                          {producto.sinDatosAnterior ? "Sin dato" : producto.semanaAnterior}
                         </strong>
                       </div>
 
                       <div style={datoProducto}>
                         <span style={etiquetaDato}>Semana actual</span>
-                        <strong style={valorDato}>{producto.semanaActual}</strong>
+                        <strong style={valorDato}>{producto.sinDatosActual ? "Sin dato" : producto.semanaActual}</strong>
                       </div>
 
                       <div style={datoVendido}>
                         <span style={etiquetaDato}>Vendidos</span>
-                        <strong style={valorDato}>{producto.vendidos}</strong>
+                        <strong style={valorDato}>{producto.sinDatosAnterior || producto.sinDatosActual ? "—" : producto.vendidos}</strong>
                       </div>
 
                       <div style={datoSurtido}>
                         <span style={etiquetaDato}>Surtidos</span>
-                        <strong style={valorDato}>{producto.surtidos}</strong>
+                        <strong style={valorDato}>{producto.sinDatosAnterior || producto.sinDatosActual ? "—" : producto.surtidos}</strong>
                       </div>
                     </div>
                   </article>
