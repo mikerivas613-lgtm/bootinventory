@@ -167,8 +167,7 @@ export default function DetalleHistorialPage() {
               <section style={tarjetaMensaje}>
                 <strong>No hay productos en este cierre</strong>
                 <p style={textoMensaje}>
-                  Este cierre no tiene productos de Botas Cajas, Botas Chinas o
-                  Sneakers.
+                  Este cierre no tiene productos de inventario guardados.
                 </p>
               </section>
             ) : (
